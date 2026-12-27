@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-labelledby="title desc">
+  <title id="title">ResolutionMenu</title>
+  <desc id="desc">Switch between 1920 by 1080 and 1568 by 1080 from a Windows desktop menu.</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2=".3"><stop stop-color="#0b152d"/><stop offset="1" stop-color="#172e5b"/></linearGradient>
+    <linearGradient id="brand" x2=".8" y2="1"><stop stop-color="#66b9ff"/><stop offset="1" stop-color="#3155e3"/></linearGradient>
+    <linearGradient id="glow"><stop stop-color="#3d7aff"/><stop offset="1" stop-color="#56dcd5"/></linearGradient>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1.8" cy="1.8" r="1.3" fill="#8caaff" opacity=".32"/></pattern>
+  </defs>
+  <rect width="1200" height="320" rx="22" fill="url(#bg)"/>
+  <path fill="url(#dots)" d="M673 0h504q23 0 23 22v276q0 22-22 22H673z"/>
+  <g fill="none" stroke="url(#glow)" opacity=".28">
+    <path d="M615 320Q700 209 717 151T809 0" stroke-width="3"/>
+    <path d="M626 320Q711 210 728 151T820 0"/>
+    <path d="M637 320Q722 211 739 151T831 0"/>
+    <path d="M648 320Q733 212 750 151T842 0"/>
+    <path d="M659 320Q744 213 761 151T853 0"/>
+  </g>
+  <g font-family="Segoe UI,Arial,sans-serif">
+    <rect x="57" y="49" width="59" height="59" rx="15" fill="url(#brand)"/>
+    <g fill="none" stroke="white" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round">
+      <rect x="68" y="63" width="37" height="25" rx="3"/><path d="M86 89v6m-8 0h17M76 77v5h5m-5 0 6-6m14-2v-5h-5m5 0-6 6"/>
+    </g>
+    <text x="136" y="85" font-size="18" font-weight="600" letter-spacing="3" fill="#a0c7ff">WINDOWS  ·  DESKTOP</text>
+    <text x="54" y="190" font-size="77" letter-spacing="-3" font-weight="700" fill="white">Resolution<tspan fill="#8abaff">Menu</tspan></text>
+    <text x="60" y="248" font-size="27" fill="#c1d4f4">Your display presets, a right-click away.</text>
+    <rect x="805" y="56" width="325" height="226" rx="20" fill="#06152a" opacity=".5"/>
+    <rect x="794" y="44" width="325" height="226" rx="20" fill="#16243f" stroke="#516991" stroke-width="2"/>
+    <g fill="#aac7ed" font-size="16" font-weight="600" letter-spacing="2.8"><text x="821" y="85">RESOLUTION</text></g>
+    <path d="m1071 74 7 7 7-7" fill="none" stroke="#b2caff" stroke-width="2.6"/>
+    <path d="M819 105h274" stroke="#3c5072"/>
+    <rect x="810" y="177" width="293" height="67" rx="10" fill="url(#brand)" opacity=".85"/>
+    <g font-size="29" font-weight="600" fill="white" letter-spacing="1"><text x="865" y="151">1920 × 1080</text><text x="865" y="220">1568 × 1080</text></g>
+    <path d="m826 141 6 6 12-14" fill="none" stroke="#5fe7d5" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="m1058 208 49 31-20 5 13 26-12 6-13-25-13 15z" fill="white" stroke="#11284c" stroke-width="3" stroke-linejoin="round"/>
+  </g>
+</svg>
