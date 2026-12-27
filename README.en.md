@@ -19,36 +19,44 @@ That became ResolutionMenu. Pick your own resolutions, close the app, and the sh
 
 ## First run
 
-1. Start at your everyday resolution and open [ResolutionMenu.exe](https://github.com/INEEDBUG/ResolutionMenu/releases/latest/download/ResolutionMenu.exe). The first save records your current resolution and refresh rate.
-2. Choose up to 14 resolutions from the modes available on your primary display. On first run, the app preselects the current mode, 1920 × 1080 and 1568 × 1080 where available.
-3. Optionally check **右键直接显示经典菜单** to open the classic menu directly. Click **保存到右键菜单** to save. This step leaves the screen resolution unchanged.
-4. Right-click an empty spot on the desktop and choose **切换分辨率** (Switch resolution). If Windows 11 shows the compact menu, choose **Show more options** or use Shift + right-click.
+1. Open [ResolutionMenu.exe](https://github.com/INEEDBUG/ResolutionMenu/releases/latest/download/ResolutionMenu.exe). The first time you save, the app records **the primary display’s current resolution and refresh rate** for use during uninstall.
+2. Select up to 14 desktop shortcuts on the left. Under **日常分辨率** (Everyday mode), choose a resolution and refresh rate or click **使用当前分辨率** (Use current mode).
+3. To skip **Show more options** on Windows 11, optionally check **右键直接显示经典菜单**. Click **保存到右键菜单** to save. Your display stays as it is.
+4. Right-click an empty spot on the desktop and choose **切换分辨率** (Switch resolution). If you see the compact menu, choose **Show more options** or hold Shift while right-clicking.
 
-<p align="center"><img src="docs/settings.png" width="794" alt="ResolutionMenu settings in Simplified Chinese, with two selected resolutions, a menu preview and the classic menu option"></p>
-<p align="center"><sub>The interface is in Simplified Chinese. This example uses simulated resolutions and refresh rates. Your driver supplies the actual list.</sub></p>
+<p align="center"><img src="docs/settings.png" width="794" alt="ResolutionMenu settings with desktop shortcuts and an everyday mode on the left, a menu preview and the original mode on the right"></p>
+<p align="center"><sub>The settings window is in Simplified Chinese. This example uses simulated modes. Windows and your graphics driver supply the actual list.</sub></p>
+
+**Upgrading from an earlier release?** Open the new EXE, check your choices and save once. Your original display mode becomes the default everyday mode. You can then change the everyday mode as often as you like. The original record stays in place until uninstall.
 
 ## Getting back to normal
 
+Suppose you work at **1920 × 1080 at 144 Hz** and play at **1568 × 1080**. You can check just the gaming resolution on the left and set your everyday mode to 1920 × 1080 at 144 Hz.
+
 | What you want | Where to find it |
 | --- | --- |
-| Return to your everyday display mode | Right-click the desktop → **切换分辨率** → **恢复日常分辨率**. The menu stays installed. |
-| Change the shortcuts | Open **管理分辨率…**, edit the selection and save. Your original mode stays on record. |
-| Undo the classic menu option alone | Uncheck **右键直接显示经典菜单** and save. |
-| Remove the utility | In the settings window, click **恢复 Windows 原状**. Confirm to restore the first saved display mode, undo the app’s classic menu changes, and remove its menu and installed copy. |
-
-After switching modes, confirm within **15 seconds**. If you close the prompt, choose to revert or let the timer expire, the app attempts to restore the previous mode. If the original mode is no longer available during uninstall, you can keep the current mode and remove just the utility.
+| Get ready to play | Right-click the desktop → **切换分辨率** → **1568 × 1080**. |
+| Switch back after playing | Choose **恢复日常分辨率** to restore your everyday resolution and refresh rate. The menu stays installed. |
+| Edit shortcuts or the everyday mode | Open **管理分辨率…**, adjust the settings and save. The everyday mode has its own slot outside the 14 shortcuts. |
+| Undo the classic menu setting | Uncheck **右键直接显示经典菜单** and save. |
+| Uninstall and reset | Click **恢复 Windows 原状**. The app attempts to restore the mode recorded on first save, undoes its menu changes and removes the installed copy. If that mode is unavailable, you can keep the current display mode and remove just the tool. |
 
 ## How it works
 
-- **Primary display and refresh rate.** The app enumerates and validates modes through Windows. It prefers your current refresh rate, then the closest available one. A switch is temporary, so it leaves your Windows startup resolution alone. The menu and the recorded everyday mode persist.
-- **Missing a resolution?** Check that Windows offers it for the primary display, then click **重新检测** (Rescan). ResolutionMenu leaves custom timings, GPU scaling and game files alone.
-- **Optional classic menu.** Off by default. It affects the current account’s desktop, file and folder context menus. A Windows update may change how this option works.
-- **Restart Explorer.** After a change to the context menu style, including during reset, you can restart Explorer when prompted. You can also click **重启资源管理器…** at the bottom of settings later or sign out and back in. No PC reboot is required.
-- **Finish file operations first.** Wait for copies, moves, deletions and extractions to finish. The desktop and taskbar will briefly disappear, and folder windows may close. The app stops if it detects an Explorer file operation or confirmation dialog.
-- **Existing settings.** The app records the prior state of two per-user registry entries. It preserves existing classic menu overrides and refuses to overwrite conflicting values from another program. Reset removes only changes made by ResolutionMenu.
-- **One executable.** On first save, the app copies itself to <code>%LOCALAPPDATA%\ResolutionMenu</code> and registers the menu for your account. You can move the downloaded file elsewhere. There is no startup task, resident service or online updater. When uninstalling from the installed copy, Windows PowerShell runs briefly to verify and remove that copy after it exits. Your download stays untouched.
+| Feature | What happens behind the scenes |
+| --- | --- |
+| Display detection | Windows lists the modes your graphics driver offers for the primary display. Shortcuts group modes by resolution and prefer the current refresh rate, then the closest available rate. You can specify a rate for the everyday mode. Click **重新检测** to rescan after changing displays. |
+| Desktop shortcuts | On first save, the app copies itself to `%LOCALAPPDATA%\ResolutionMenu` and registers menu commands in your account’s registry. Windows launches that copy when you pick an item. The menu survives a reboot without a startup task or background service. |
+| Switching and rollback | Windows tests the requested mode before applying it temporarily. If you close the prompt, choose to revert or let **15 seconds** pass without confirmation, the app tries to restore the mode you were just using. Your Windows startup resolution stays unchanged. |
+| Two restore options | **恢复日常分辨率** uses your most recently saved everyday mode. **恢复 Windows 原状** uses the original mode captured on first save. Switching to a game resolution leaves both records intact. |
+| Classic context menu | When enabled, the app records the previous state of two per-user registry entries before changing them. This affects the desktop, files and folders. Disabling the option or uninstalling reverses only the app’s own changes. Windows updates may affect the result. |
+| Restarting Explorer | Accept the prompt after changing the menu style, or click **重启资源管理器…**. After confirmation, the app rechecks which process owns the desktop and taskbar, ends that process directly, then waits for Windows to restart it. If both windows are missing, it starts Explorer once. It checks that the desktop and taskbar respond. |
+| Cleanup | The app checks the path and file hash before removing its copy. When you uninstall from the installed copy, Windows PowerShell briefly runs to finish cleanup after the app exits. Your original download stays intact. |
 
-> If the new desktop starts but the taskbar hangs, the app may offer to end the old Explorer process. The default is **No**. Choose **Yes** only after all file operations have finished. The app rechecks the processes and windows before ending the old process.
+> [!WARNING]
+> Finish copying, moving, deleting or extracting files before restarting Explorer. The app blocks a restart when it detects a known file operation or confirmation window, but it cannot detect every task. Your desktop and taskbar briefly disappear, and folder windows may close. You can choose **No** and sign out and back in later.
+
+**Missing a resolution?** Check that Windows offers it for the primary display, then click **重新检测**. The app leaves custom timings, GPU scaling and game files alone.
 
 ## Build and verify
 
@@ -58,7 +66,7 @@ Designed for Windows 11. Uses the .NET Framework 4.8 family, WPF and Win32. The 
 .\Build.ps1 -Test
 ```
 
-Run from an interactive 64-bit Windows desktop. The build produces `bin\ResolutionMenu.exe`. Tests use isolated registry keys, ask the Windows Shell to parse the menu and simulate mode changes and rollback. Live display tests only enumerate and validate modes. The restart and recovery tests use simulations and leave Explorer running. Optional upgrade tests use locally archived 1.0 and 1.1.0 executables.
+Run from an interactive 64-bit Windows desktop. The build produces `bin\ResolutionMenu.exe`. Tests use isolated registry keys, ask Windows Shell to parse the menu, and enumerate and validate live display modes without switching. The restart test ends a dedicated test child process and simulates desktop recovery. It leaves the actual Explorer running. Optional upgrade tests use locally archived 1.0, 1.1.0 and 1.2.0 executables.
 
 ## License and references
 

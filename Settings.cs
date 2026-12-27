@@ -17,7 +17,8 @@ namespace ResolutionMenu
         readonly Button save, reset;
         readonly CheckBox classic;
         bool savedClassic;
-        Mode initial;
+        readonly ComboBox daily;
+        Mode initial, savedDaily, savedOriginal;
         string[] saved;
         internal readonly Window Window;
         T Get<T>(string name) where T : class { return (T)Window.FindName(name); }
@@ -29,9 +30,14 @@ namespace ResolutionMenu
             Window.Icon = Program.Icon();
             Window.Width = Math.Min(Window.Width, SystemParameters.WorkArea.Width);
             Window.Height = Math.Min(Window.Height, SystemParameters.WorkArea.Height);
+            ((Grid)Window.Content).SizeChanged += delegate(object sender, SizeChangedEventArgs e) {
+                Get<Grid>("Header").Visibility = e.NewSize.Height < 450 ? Visibility.Collapsed : Visibility.Visible;
+            };
             rows = Get<StackPanel>("Modes");
             preview = Get<StackPanel>("Preview");
             classic = Get<CheckBox>("Classic");
+            daily = Get<ComboBox>("Daily");
+            daily.SelectionChanged += delegate { if (initial != null) UpdatePreview(); };
             Get<Grid>("Details").SizeChanged += delegate(object sender, SizeChangedEventArgs e) {
                 Get<TextBlock>("ClassicNote").Visibility = e.NewSize.Height < 325 ? Visibility.Collapsed : Visibility.Visible;
                 Get<TextBlock>("Hints").Visibility = e.NewSize.Height < 300 ? Visibility.Collapsed : Visibility.Visible;
@@ -41,13 +47,14 @@ namespace ResolutionMenu
                     var text = new TextBox { Text = input.ReadToEnd(), IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
                         VerticalScrollBarVisibility = ScrollBarVisibility.Auto, BorderThickness = new Thickness(0),
                         Padding = new Thickness(18), FontFamily = new FontFamily("Consolas"), FontSize = 14 };
-                    new Window { Title = "ResolutionMenu 1.2  ·  MITNC-1.0", Owner = Window, Content = text,
+                    new Window { Title = "ResolutionMenu 1.3  ·  MITNC-1.0", Owner = Window, Content = text,
                         WindowStartupLocation = WindowStartupLocation.CenterOwner, Width = Window.ActualWidth * .92,
                         Height = Window.ActualHeight * .95, Icon = Window.Icon }.ShowDialog();
                 }
             };
             save = Get<Button>("Save");
             reset = Get<Button>("Reset");
+            Get<Button>("UseCurrent").Click += delegate { Execute(delegate { Refresh(Selected(), true); }); };
             Get<Button>("Refresh").Click += delegate { Execute(delegate { Refresh(Selected()); }); };
             Get<Button>("Restart").Click += delegate { Execute(delegate { OfferRestart(""); }); };
             save.Click += delegate { Execute(Save); };
@@ -61,17 +68,24 @@ namespace ResolutionMenu
         }
 
         internal void Load() { Refresh(null); }
-        void Refresh(string[] choices)
+        void Refresh(string[] choices, bool useCurrent = false)
         {
+            Mode pending = SelectedDaily;
             saved = store.Read();
+            if (choices == null || !SameMode(savedDaily, store.Daily)) pending = null;
             if (choices == null || savedClassic != store.ClassicEnabled) classic.IsChecked = store.ClassicEnabled;
             savedClassic = store.ClassicEnabled;
             reset.IsEnabled = saved.Length != 0;
             try {
                 var current = Display.Current();
-                var available = Display.Available();
-                Render(current, available, saved, choices);
+                var dailyModes = new List<Mode>();
+                var available = Display.Available(dailyModes);
+                Render(current, available, saved, choices, dailyModes, useCurrent ? current : pending);
             } catch (InvalidOperationException e) {
+                initial = null;
+                savedDaily = store.Daily;
+                savedOriginal = store.Original;
+                daily.Items.Clear();
                 save.IsEnabled = false;
                 rows.Children.Clear();
                 Get<TextBlock>("Status").Text = e.Message;
@@ -84,17 +98,46 @@ namespace ResolutionMenu
                 .Select(c => Program.Key((Mode)c.Tag)).ToArray();
         }
 
-        internal void Render(Mode current, List<Mode> modes, string[] registered, string[] choices)
+        internal Mode SelectedDaily
         {
-            initial = current;
+            get {
+                var item = daily.SelectedItem as ComboBoxItem;
+                return item == null ? null : (Mode)item.Tag;
+            }
+        }
+
+        static bool SameMode(Mode a, Mode b)
+        {
+            return a == b || (a != null && b != null && a.Device == b.Device &&
+                a.Width == b.Width && a.Height == b.Height && a.Hz == b.Hz);
+        }
+
+        internal void Render(Mode current, List<Mode> modes, string[] registered, string[] choices,
+            List<Mode> dailyModes = null, Mode preferred = null)
+        {
+            initial = null;
+            savedDaily = store.Daily;
+            savedOriginal = store.Original;
             saved = registered;
             var selected = choices ?? (saved.Length == 0
                 ? new[] { Program.Key(current), "1920x1080", "1568x1080" } : saved);
             reset.IsEnabled = saved.Length != 0;
             Get<TextBlock>("Current").Text = Program.Label(current) + "   ·   " + Program.Rate(current);
             Get<TextBlock>("Count").Text = modes.Count + " 档";
-            Mode daily = store.Original ?? current;
-            Get<TextBlock>("Daily").Text = "日常  " + Program.Label(daily) + "  ·  " + Program.Rate(daily);
+            var original = savedOriginal ?? current;
+            Get<TextBlock>("Original").Text = "初始  " + Program.Label(original) + "  ·  " + Program.Rate(original);
+            var desired = preferred ?? savedDaily ?? current;
+            daily.Items.Clear();
+            foreach (var option in dailyModes ?? modes) {
+                var item = new ComboBoxItem { Tag = option, Padding = new Thickness(9,5,9,5), Content = Program.Label(option) + "    ·    " + Program.Rate(option) };
+                daily.Items.Add(item);
+                if (SameMode(desired, option)) daily.SelectedItem = item;
+            }
+            if (daily.SelectedIndex < 0) {
+                daily.Items.Insert(0, new ComboBoxItem { IsEnabled = false, Content = "原模式不可用，请重新选择" });
+                daily.SelectedIndex = 0;
+            }
+            initial = current;
             rows.Children.Clear();
             foreach (Mode m in modes) {
                 var content = new DockPanel();
@@ -129,7 +172,11 @@ namespace ResolutionMenu
             if (choices.Length == 0)
                 preview.Children.Add(new TextBlock { Text = "在左侧选择分辨率", Margin = new Thickness(10,6,0,6), Opacity = .75 });
             Get<TextBlock>("Picked").Text = "已选 " + choices.Length + " / " + MenuStore.Limit;
-            save.IsEnabled = choices.Length != 0 && choices.Length <= MenuStore.Limit;
+            save.IsEnabled = initial != null && SelectedDaily != null && choices.Length != 0 && choices.Length <= MenuStore.Limit;
+            if (SelectedDaily == null) {
+                Get<TextBlock>("Status").Text = "请重新选择日常分辨率。";
+                return;
+            }
             if (choices.Length > MenuStore.Limit) {
                 Get<TextBlock>("Status").Text = "最多可选 14 档，请取消 " + (choices.Length - MenuStore.Limit) + " 档。";
                 return;
@@ -137,26 +184,39 @@ namespace ResolutionMenu
             Get<TextBlock>("Status").Text = choices.Length == 0 ? "请至少选择一档分辨率。" :
                 saved.Except(rows.Children.OfType<CheckBox>().Select(c => Program.Key((Mode)c.Tag))).Any()
                 ? "有旧选项已不可用，保存后将移除。" : saved.Length == 0
-                ? "首次保存会记录日常分辨率，不会切屏。" : "优先保留主屏当前刷新率。";
+                ? "首次保存会记录初始模式。保存不会切屏。" : "保存不会切换当前分辨率。";
         }
 
         void CheckFresh()
         {
-            if (!store.Read().SequenceEqual(saved) || savedClassic != store.ClassicEnabled)
+            if (!store.Read().SequenceEqual(saved) || savedClassic != store.ClassicEnabled
+                || !SameMode(savedDaily, store.Daily) || !SameMode(savedOriginal, store.Original))
                 throw new InvalidOperationException("菜单已在其他窗口修改，请重新检测后再操作。");
         }
         internal const string RestartNotice =
-            "现在重启 Windows 资源管理器吗？\n\n桌面和任务栏会短暂消失，文件夹窗口可能关闭。" +
+            "现在直接结束并重启当前桌面的 Windows 资源管理器吗？\n\n桌面和任务栏会短暂消失，文件夹窗口可能关闭，未完成的文件操作可能中断。" +
             "请先完成复制、移动、删除或解压等文件操作。\n\n不会重启电脑。选择“否”可稍后再操作。";
 
         void OfferRestart(string message)
         {
             string prefix = message.Length == 0 ? "" : message + "\n\n";
-            if (MessageBox.Show(Window, prefix + RestartNotice, "重启资源管理器",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            ExplorerRestart restart;
+            try { restart = new ExplorerRestart(); }
+            catch (Exception ex) {
+                MessageBox.Show(Window, prefix + ex.Message, "无法重启资源管理器", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            using (restart) {
+                if (MessageBox.Show(Window, prefix + RestartNotice, "重启资源管理器",
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                RunRestart(restart);
+            }
+        }
 
+        void RunRestart(ExplorerRestart restart)
+        {
             var panel = new StackPanel { Margin = new Thickness(24,20,24,22) };
-            panel.Children.Add(new TextBlock { Text = "正在重启并检查任务栏，可能需要约一分钟…", FontSize = 14 });
+            panel.Children.Add(new TextBlock { Text = "正在重启资源管理器并检查桌面和任务栏…", FontSize = 14 });
             panel.Children.Add(new ProgressBar { IsIndeterminate = true, Height = 5, Margin = new Thickness(0,18,0,0) });
             var progress = new Window {
                 Owner = Window, Icon = Window.Icon, Title = Program.Title,
@@ -169,17 +229,7 @@ namespace ResolutionMenu
             progress.ContentRendered += async delegate {
                 if (started) return;
                 started = true;
-                Func<int,bool> confirmCleanup = delegate(int pid) {
-                    return progress.Dispatcher.Invoke(new Func<bool>(delegate {
-                        return MessageBox.Show(progress,
-                            "新桌面已启动，但任务栏无响应。旧资源管理器（PID " + pid + "）未能退出。\n\n" +
-                            "是否仅强制结束这个旧进程？这可能丢失旧窗口状态或中断未完成的文件操作。" +
-                            "请确认没有正在进行的文件操作。选择“否”会保留旧进程。",
-                            "旧资源管理器未退出", MessageBoxButton.YesNo, MessageBoxImage.Warning,
-                            MessageBoxResult.No) == MessageBoxResult.Yes;
-                    }));
-                };
-                try { await System.Threading.Tasks.Task.Run(() => ExplorerRestart.Restart(confirmCleanup)); }
+                try { await System.Threading.Tasks.Task.Run((Action)restart.Restart); }
                 catch (Exception e) { failure = e; }
                 finally { finished = true; progress.Close(); }
             };
@@ -200,7 +250,12 @@ namespace ResolutionMenu
             if (now.Device != initial.Device || now.Hz != initial.Hz || Program.Key(now) != Program.Key(initial)
                 || choices.Except(modes.Select(Program.Key)).Any())
                 throw new InvalidOperationException("屏幕配置已变化，请点击“重新检测”再保存。");
-            copy.Save(store, choices, now, classic.IsChecked == true);
+            var chosen = SelectedDaily;
+            if (chosen == null) throw new InvalidOperationException("请先选择日常分辨率。");
+            Display.Validate(chosen);
+            copy.Save(store, choices, now, classic.IsChecked == true, chosen);
+            savedDaily = store.Daily;
+            savedOriginal = store.Original;
             savedClassic = store.ClassicEnabled;
             saved = choices;
             reset.IsEnabled = true;
@@ -234,7 +289,7 @@ namespace ResolutionMenu
                 Display.Validate(original);
             } catch (InvalidOperationException ex) {
                 if (MessageBox.Show(Window, ex.Message + "\n\n无法确认原模式可用。是否仅移除本工具，保留当前显示模式？",
-                    "日常分辨率不可用", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                    "初始分辨率不可用", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
                     return;
                 now = null;
             }

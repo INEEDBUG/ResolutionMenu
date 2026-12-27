@@ -23,6 +23,7 @@ namespace ResolutionMenu
         private readonly RegistryKey testRoot;
 
         public Mode Original { get; private set; }
+        public Mode Daily { get; private set; }
         internal bool ClassicEnabled { get; private set; }
         internal bool ClassicChanged { get; private set; }
         internal bool ClassicExternal { get; private set; }
@@ -50,17 +51,20 @@ namespace ResolutionMenu
                     MenuState state = ReadOwnedMenu(shell);
                     ClassicEnabled = state != null && state.ClassicBaseline != null;
                     Original = state == null ? null : state.Original;
+                    Daily = state == null ? null : state.ExplicitDaily ?? state.Original;
                     InstalledPath = state == null ? null : state.Path;
                     return state == null ? new string[0] : state.Sizes;
                 }
             });
         }
 
-        public void Save(string exePath, string[] sizes, Mode current, bool classic = false)
+        public void Save(string exePath, string[] sizes, Mode current, bool classic = false, Mode daily = null)
         {
             string fullPath = ValidateExePath(exePath);
             string[] selectedSizes = sizes == null ? null : (string[])sizes.Clone();
             ValidateSizes(selectedSizes);
+            if (daily != null && !ValidMode(daily.Device, daily.Width, daily.Height, daily.Hz))
+                throw new ArgumentException("日常分辨率无效。", "daily");
 
             WithLock(delegate(RegistryKey root)
             {
@@ -68,9 +72,12 @@ namespace ResolutionMenu
                 {
                     MenuState previous = ReadOwnedMenu(shell);
                     var change = new ClassicMenu(root, Options, previous == null ? null : previous.ClassicBaseline, classic);
-                    var next = new MenuState(fullPath, selectedSizes, previous == null ? current : previous.Original, change.Backup);
+                    Mode original = previous == null ? current : previous.Original;
+                    Mode explicitDaily = daily ?? (previous == null ? null : previous.ExplicitDaily);
+                    var next = new MenuState(fullPath, selectedSizes, original, explicitDaily, change.Backup);
                     ChangeMenu(shell, previous, next, change);
                     Original = next.Original;
+                    Daily = next.ExplicitDaily ?? next.Original;
                     InstalledPath = fullPath;
                 }
                 NotifyExplorer();
@@ -89,6 +96,7 @@ namespace ResolutionMenu
                         return false;
                     ChangeMenu(shell, previous, null, new ClassicMenu(root, Options, previous.ClassicBaseline, false));
                     Original = null;
+                    Daily = null;
                     InstalledPath = null;
                 }
                 NotifyExplorer();
@@ -208,16 +216,33 @@ namespace ResolutionMenu
                     throw OwnershipConflict();
                 }
 
-                var device = menu.GetValue("OriginalDevice") as string;
-                object width = menu.GetValue("OriginalWidth"), height = menu.GetValue("OriginalHeight"), rate = menu.GetValue("OriginalHz");
-                if (string.IsNullOrEmpty(device) || !(width is int) || !(height is int) || !(rate is int)
-                    || (int)width <= 0 || (int)height <= 0 || (int)rate < 0) throw OwnershipConflict();
+                Mode original = ReadMode(menu, "Original", false);
+                Mode daily = ReadMode(menu, "Daily", true);
                 var baseline = menu.GetValue(ClassicValue, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
                 if (baseline != null && !ClassicMenu.Valid(baseline)) throw OwnershipConflict();
-                var state = new MenuState(path, sizes, new Mode(device, (int)width, (int)height, (int)rate), baseline);
+                var state = new MenuState(path, sizes, original, daily, baseline);
                 EnsureExactContents(menu, state.Contents);
                 return state;
             }
+        }
+
+        private static Mode ReadMode(RegistryKey menu, string prefix, bool optional)
+        {
+            object device = menu.GetValue(prefix + "Device", null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+            object width = menu.GetValue(prefix + "Width");
+            object height = menu.GetValue(prefix + "Height");
+            object rate = menu.GetValue(prefix + "Hz");
+            if (optional && device == null && width == null && height == null && rate == null)
+                return null;
+            if (!(width is int) || !(height is int) || !(rate is int) ||
+                !ValidMode(device as string, (int)width, (int)height, (int)rate))
+                throw OwnershipConflict();
+            return new Mode((string)device, (int)width, (int)height, (int)rate);
+        }
+
+        private static bool ValidMode(string device, int width, int height, int rate)
+        {
+            return !string.IsNullOrEmpty(device) && width > 0 && height > 0 && rate >= 0;
         }
 
         private static InvalidOperationException OwnershipConflict()
@@ -397,19 +422,19 @@ namespace ResolutionMenu
             public readonly MenuNode Contents = new MenuNode();
 
             public readonly Mode Original;
+            public readonly Mode ExplicitDaily;
             public readonly string Path;
             public readonly string ClassicBaseline;
-            public MenuState(string exePath, string[] sizes, Mode original, string classicBaseline)
+            public MenuState(string exePath, string[] sizes, Mode original, Mode explicitDaily, string classicBaseline)
             {
                 Sizes = sizes;
                 ClassicBaseline = classicBaseline;
                 if (classicBaseline != null) Contents.Values.Add(ClassicValue, classicBaseline);
                 Original = original;
+                ExplicitDaily = explicitDaily;
                 Path = exePath;
-                Contents.Values.Add("OriginalDevice", original.Device);
-                Contents.Values.Add("OriginalWidth", original.Width);
-                Contents.Values.Add("OriginalHeight", original.Height);
-                Contents.Values.Add("OriginalHz", original.Hz);
+                AddMode("Original", original);
+                if (explicitDaily != null) AddMode("Daily", explicitDaily);
                 string executable = "\"" + exePath + "\"";
                 Contents.Values.Add(OwnerValue, MenuKeyName);
                 Contents.Values.Add(PathValue, exePath);
@@ -430,6 +455,14 @@ namespace ResolutionMenu
                 }
                 AddVerb(submenu, "Home", "恢复日常分辨率", executable + " --restore");
                 AddVerb(submenu, "Manage", "管理分辨率…", executable);
+            }
+
+            private void AddMode(string prefix, Mode mode)
+            {
+                Contents.Values.Add(prefix + "Device", mode.Device);
+                Contents.Values.Add(prefix + "Width", mode.Width);
+                Contents.Values.Add(prefix + "Height", mode.Height);
+                Contents.Values.Add(prefix + "Hz", mode.Hz);
             }
 
             private static MenuNode AddVerb(MenuNode menu, string name, string label, string command)

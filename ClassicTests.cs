@@ -12,6 +12,9 @@ namespace ResolutionMenu
         private const string InprocA = ClassA + @"\InprocServer32";
         private const string InprocB = ClassB + @"\InprocServer32";
         private const string Exe = @"C:\Resolution Test\ResolutionMenu.exe";
+        private const string MenuPath = @"Software\Classes\DesktopBackground\Shell\ResolutionMenu.45C65146EFA44B96A2E8CAFD97BA82FC";
+        private static readonly string[] DailyNames = { "DailyDevice", "DailyWidth", "DailyHeight", "DailyHz" };
+        private static readonly Mode DailyChoice = new Mode("test primary", 1280, 720, 60);
         private static readonly Mode Original = new Mode("test primary", 2560, 1440, 144);
         private static readonly Mode Current = new Mode("test primary", 1920, 1080, 120);
         private static readonly string[] Sizes = { "1920x1080", "2560x1440" };
@@ -21,7 +24,9 @@ namespace ResolutionMenu
             WithRegistry(TestInterruptedApply);
             WithRegistry(TestDrift);
             WithRegistry(TestUpgrade);
-            WithRegistry(TestEnabledUpgrade);
+            WithRegistry(root => TestEnabledUpgrade(root, "v1.1.0"));
+            WithRegistry(root => TestEnabledUpgrade(root, "v1.2.0"));
+            WithRegistry(TestDailyState);
             WithRegistry(TestLifecycle);
             WithRegistry(TestPreservesExistingKeys);
             WithRegistry(TestPreservesLaterKeys);
@@ -94,12 +99,12 @@ namespace ResolutionMenu
         }
 
 
-        private static void TestEnabledUpgrade(RegistryKey root)
+        private static void TestEnabledUpgrade(RegistryKey root, string version)
         {
             string bin = AppDomain.CurrentDomain.BaseDirectory;
-            string old = Path.Combine(bin, "v1.1.0", "ResolutionMenu.exe");
+            string old = Path.Combine(bin, version, "ResolutionMenu.exe");
             if (!File.Exists(old)) {
-                Console.WriteLine("SKIP optional v1.1.0 upgrade fixture (no archived binary)");
+                Console.WriteLine("SKIP optional {0} upgrade fixture (no archived binary)", version);
                 return;
             }
 
@@ -109,20 +114,20 @@ namespace ResolutionMenu
             var store = new MenuStore(root);
             Directory.CreateDirectory(folder);
             File.Copy(old, installed.Target);
-            store.Save(installed.Target, Sizes, Original, true);
+            SaveLegacyMenu(root, store, installed.Target);
 
             bool refused = false;
-            try { installed.Save(store, new[] { "invalid" }, Current, true); }
+            try { installed.Save(store, new[] { "invalid" }, Current, true, DailyChoice); }
             catch (ArgumentException error) { refused = error.ParamName == "sizes"; }
-            Assert(refused && File.ReadAllBytes(old).SequenceEqual(File.ReadAllBytes(installed.Target)), "Failed v1.1 upgrade restored the old binary.");
-            Assert(Directory.GetFiles(folder).Length == 1, "Failed v1.1 upgrade removed temporary files.");
+            Assert(refused && File.ReadAllBytes(old).SequenceEqual(File.ReadAllBytes(installed.Target)), version + " failed upgrade restored the old binary.");
+            Assert(Directory.GetFiles(folder).Length == 1, version + " failed upgrade removed temporary files.");
             AssertMenu(new MenuStore(root), true, installed.Target);
             AssertEnabled(root);
 
-            installed.Save(store, Sizes, Current, true);
-            Assert(File.ReadAllBytes(source).SequenceEqual(File.ReadAllBytes(installed.Target)), "v1.1 upgrade installed current bytes.");
-            Assert(Directory.GetFiles(folder).Length == 1, "v1.1 upgrade removed temporary files.");
-            AssertMenu(new MenuStore(root), true, installed.Target);
+            installed.Save(store, Sizes, Current, true, DailyChoice);
+            Assert(File.ReadAllBytes(source).SequenceEqual(File.ReadAllBytes(installed.Target)), version + " upgrade installed current bytes.");
+            Assert(Directory.GetFiles(folder).Length == 1, version + " upgrade removed temporary files.");
+            AssertMenu(new MenuStore(root), true, installed.Target, DailyChoice);
             AssertEnabled(root);
 
             bool callbackRan = false;
@@ -130,7 +135,9 @@ namespace ResolutionMenu
             try {
                 installed.Remove(store, () =>
                 {
-                    Assert(new MenuStore(root).Read().Length == 0, "Reset unregisters the menu before calling back.");
+                    var reloaded = new MenuStore(root);
+                    Assert(reloaded.Read().Length == 0 && reloaded.Original == null && reloaded.Daily == null,
+                        "Reset clears both modes before calling back.");
                     AssertAbsent(root, ClassA);
                     AssertAbsent(root, ClassB);
                     Assert(File.Exists(installed.Target), "Reset calls back before removing the local copy.");
@@ -141,7 +148,56 @@ namespace ResolutionMenu
                 if (!ReferenceEquals(error, callbackFailure)) throw;
             }
             Assert(callbackRan && !Directory.Exists(folder), "Reset cleans up even when its callback fails.");
-            Console.WriteLine("PASS v1.1.0 upgrade with classic menu enabled, rollback, and reset in a private fixture");
+            Console.WriteLine("PASS {0} upgrade, separate daily mode, rollback, and reset in a private fixture", version);
+        }
+
+        private static void TestDailyState(RegistryKey root)
+        {
+            var store = new MenuStore(root);
+            SaveLegacyMenu(root, store, Exe);
+            AssertMenu(new MenuStore(root), true);
+
+            store.Save(Exe, Sizes, Current, true, DailyChoice);
+            AssertMenu(new MenuStore(root), true, Exe, DailyChoice);
+            store.Save(Exe, Sizes, Current, true);
+            AssertMenu(new MenuStore(root), true, Exe, DailyChoice);
+            store.Save(Exe, Sizes, DailyChoice, true, Current);
+            AssertMenu(new MenuStore(root), true, Exe, Current);
+
+            using (RegistryKey menu = root.OpenSubKey(MenuPath, true))
+                menu.DeleteValue("DailyHeight");
+
+            ExpectMenuConflict(() => new MenuStore(root).Read());
+            ExpectMenuConflict(() => store.Save(Exe, Sizes, Current, false, DailyChoice));
+            ExpectMenuConflict(() => store.Remove());
+            using (RegistryKey menu = root.OpenSubKey(MenuPath, true))
+            {
+                Assert(!menu.GetValueNames().Contains("DailyHeight"), "Failed operations preserved the incomplete daily registry entry.");
+                menu.SetValue("DailyHeight", Current.Height, RegistryValueKind.DWord);
+            }
+            AssertMenu(new MenuStore(root), true, Exe, Current);
+            AssertEnabled(root);
+
+            store.Remove();
+            Assert(store.Read().Length == 0 && store.Original == null && store.Daily == null, "Removal clears original and daily modes.");
+            AssertAbsent(root, MenuPath);
+        }
+
+        private static void SaveLegacyMenu(RegistryKey root, MenuStore store, string path)
+        {
+            store.Save(path, Sizes, Original, true, DailyChoice);
+            using (RegistryKey menu = root.OpenSubKey(MenuPath, true))
+            {
+                foreach (string name in DailyNames)
+                    menu.DeleteValue(name);
+            }
+        }
+
+        private static void ExpectMenuConflict(Action action)
+        {
+            try { action(); }
+            catch (InvalidOperationException) { return; }
+            throw new Exception("Incomplete daily registry entry was accepted.");
         }
 
         private static void TestLifecycle(RegistryKey root)
@@ -270,13 +326,17 @@ namespace ResolutionMenu
             return parent.CreateSubKey(path, RegistryKeyPermissionCheck.ReadWriteSubTree, RegistryOptions.Volatile);
         }
 
-        private static void AssertMenu(MenuStore store, bool enabled, string path = Exe)
+        private static void AssertMenu(MenuStore store, bool enabled, string path = Exe, Mode daily = null)
         {
             Assert(store.Read().SequenceEqual(Sizes) && store.InstalledPath == path && store.ClassicEnabled == enabled,
                 "Saved menu selection, executable, and classic opt-in persisted.");
             Mode savedOriginal = store.Original;
             Assert(savedOriginal != null && savedOriginal.Device == Original.Device && savedOriginal.Width == Original.Width &&
                 savedOriginal.Height == Original.Height && savedOriginal.Hz == Original.Hz, "The original mode was preserved.");
+            Mode expected = daily ?? Original;
+            Mode savedDaily = store.Daily;
+            Assert(savedDaily != null && savedDaily.Device == expected.Device && savedDaily.Width == expected.Width &&
+                savedDaily.Height == expected.Height && savedDaily.Hz == expected.Hz, "The daily mode persisted independently.");
         }
 
         private static void AssertEnabled(RegistryKey root)

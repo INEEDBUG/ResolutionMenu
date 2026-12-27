@@ -47,14 +47,20 @@ namespace ResolutionMenu
             return new Mode(device, ReadCurrent(device));
         }
 
-        public static List<Mode> Available()
+        public static List<Mode> Available(List<Mode> dailyModes = null)
         {
             string device = FindPrimaryDevice();
             DeviceMode current = ReadCurrent(device);
             var available = new List<Mode> { new Mode(device, current) };
             int currentHz = RefreshRate(current.Frequency);
 
-            foreach (var resolution in CompatibleModes(device, current).GroupBy(mode => new { mode.Width, mode.Height }))
+            var compatible = CompatibleModes(device, current).ToList();
+            // Daily mode keeps its explicit rate. The chosen pair is tested again on save and restore.
+            if (dailyModes != null) dailyModes.AddRange(compatible.Select(m => new Mode(device, m.Width, m.Height, RefreshRate(m.Frequency)))
+                .Concat(available).GroupBy(m => new { m.Width, m.Height, m.Hz }).Select(g => g.First())
+                .OrderByDescending(m => m.Width).ThenByDescending(m => m.Height).ThenByDescending(m => m.Hz));
+
+            foreach (var resolution in compatible.GroupBy(mode => new { mode.Width, mode.Height }))
             {
                 if (resolution.Key.Width == current.Width && resolution.Key.Height == current.Height)
                     continue;

@@ -11,6 +11,7 @@ namespace ResolutionMenu
     {
         internal const string VersionOne = "F11E6824379CA334B189AE255C23127A94F23EBFB5E996B0DD01EEEB030BA539";
         internal const string VersionOneOne = "2820AE448E50720672F3D1B9D53720ABB9F8B2F493588C8AE76D4941692B76AE";
+        internal const string VersionOneTwo = "B19098C2764103D4576EB7AD9177BBAEBF0A44F95243FEB00452AD1E682774AA";
         private readonly string source, folder;
         internal readonly string Target;
         internal string CleanupWarning { get; private set; }
@@ -32,7 +33,7 @@ namespace ResolutionMenu
 
         static bool IsReleasedVersion(string hash)
         {
-            return hash == VersionOne || hash == VersionOneOne;
+            return hash == VersionOne || hash == VersionOneOne || hash == VersionOneTwo;
         }
 
         private void CheckPath()
@@ -42,7 +43,7 @@ namespace ResolutionMenu
                 throw new IOException("应用目录包含重定向，请先检查目录。");
         }
 
-        internal void Save(MenuStore store, string[] sizes, Mode current, bool classic = false)
+        internal void Save(MenuStore store, string[] sizes, Mode current, bool classic = false, Mode daily = null)
         {
             CleanupWarning = null;
             CheckPath();
@@ -53,7 +54,7 @@ namespace ResolutionMenu
                 bool registered = existing.Length != 0 && Target.Equals(store.InstalledPath, StringComparison.OrdinalIgnoreCase);
                 string installed = Hash(Target);
                 if (registered && IsReleasedVersion(installed) && installed != hash) {
-                    Upgrade(store, sizes, current, classic, installed, hash);
+                    Upgrade(store, sizes, current, classic, daily, installed, hash);
                     return;
                 }
                 if (!registered || installed != hash)
@@ -65,7 +66,7 @@ namespace ResolutionMenu
             }
             try {
                 if (Hash(Target) != hash) throw new IOException("程序副本校验未通过。");
-                store.Save(Target, sizes, current, classic);
+                store.Save(Target, sizes, current, classic, daily);
             } catch {
                 if (created && Hash(Target) == hash && store.Read().Length == 0) {
                     File.Delete(Target);
@@ -75,7 +76,7 @@ namespace ResolutionMenu
             }
         }
 
-        void Upgrade(MenuStore store, string[] sizes, Mode current, bool classic, string previousHash, string hash)
+        void Upgrade(MenuStore store, string[] sizes, Mode current, bool classic, Mode daily, string previousHash, string hash)
         {
             // Only upgrade an exact previously released binary at our own registered location.
             string stage = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".new");
@@ -88,7 +89,7 @@ namespace ResolutionMenu
                     File.Replace(stage, Target, backup);
                     if (Hash(backup) != previousHash || Hash(Target) != hash)
                         throw new IOException("升级校验失败。");
-                    store.Save(Target, sizes, current, classic);
+                    store.Save(Target, sizes, current, classic, daily);
                 } catch {
                     if (File.Exists(backup) && Hash(backup) == previousHash) {
                         if (!File.Exists(Target)) File.Move(backup, Target);

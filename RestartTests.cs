@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Reflection;
 
 namespace ResolutionMenu
 {
@@ -9,83 +11,46 @@ namespace ResolutionMenu
         {
             if (!ExplorerRestart.BlockingWindow("OperationStatusWindow") ||
                 !ExplorerRestart.BlockingWindow("#32770") || ExplorerRestart.BlockingWindow("Shell_TrayWnd"))
-                throw new Exception("Incorrect transfer window detection");
-            ExplorerRestart.CheckEligibility(true,true,false);
-            MustRefuse(delegate { ExplorerRestart.CheckEligibility(false,true,false); });
-            MustRefuse(delegate { ExplorerRestart.CheckEligibility(true,false,false); });
-            MustRefuse(delegate { ExplorerRestart.CheckEligibility(true,true,true); });
+                throw new Exception("Incorrect file operation detection");
+            ExplorerRestart.CheckEligibility(true, false);
+            MustRefuse(() => ExplorerRestart.CheckEligibility(false, false));
+            MustRefuse(() => ExplorerRestart.CheckEligibility(true, true));
+            MustRefuse(() => ExplorerRestart.Run(
+                () => ExplorerRestart.CheckEligibility(false, false),
+                () => { throw new Exception("Terminated after failed preflight"); },
+                ms => false, () => true, () => { throw new Exception("Unexpected fallback"); }));
+            MustRefuse(() => ExplorerRestart.Run(
+                () => {}, () => { throw new InvalidOperationException("Simulated timeout"); },
+                ms => { throw new Exception("Waited for new shell before exit"); },
+                () => true, () => { throw new Exception("Unexpected fallback"); }));
+            Simulate(true, false, false, "check,stop,wait");
+            Simulate(false, false, true, "check,stop,wait,missing,wait");
+            Simulate(false, true, true, "check,stop,wait,missing,launch,wait");
+            Simulate(false, true, false, "check,stop,wait,missing,launch,wait");
+            Simulate(false, false, false, "check,stop,wait,missing,wait");
 
-            Simulate(0,0, true, false, false, false, "stop,restart,check");
-            Simulate(351,0, true, false, false, false, "stop,restart,check");
-            Simulate(0,352, false, true, true, false, "stop,restart,check,missing,launch,check");
-            Simulate(0,0, false, false, true, false, "stop,restart,check,missing,check");
-            Simulate(351,352, false, false, false, true, "stop,restart,check,missing,check");
-            Simulate(0,0, false, true, false, true, "stop,restart,check,missing,launch,check");
-            SimulateRetirement(true, true, true, true, "safe,confirm,safe,end");
-            SimulateRetirement(false, true, true, false, "safe");
-            SimulateRetirement(true, false, true, false, "safe,confirm");
-            SimulateRetirement(true, true, false, false, "safe,confirm,safe");
-
-            const string triedRecovery = "stop,restart,check,missing,check,recover,check";
-            Simulate(351, 352, false, false, false, false, triedRecovery, () => true, true, 30000);
-            Simulate(351, 0, false, false, false, true, triedRecovery, () => true, false, 30000);
-            Simulate(351, 0, false, false, false, false, triedRecovery, () => false, true, 2000);
-            Simulate(351, 0, false, false, false, true, triedRecovery, () => false, false, 2000);
-
-            const string noRecovery = "stop,restart,check,missing,check";
-            Simulate(0, 351, false, false, false, true, noRecovery, () => true);
-            Simulate(352, 351, false, false, false, true, noRecovery, () => true);
-            Simulate(351, 0, true, false, false, false, "stop,restart,check", () => true);
-            Simulate(351, 0, false, false, true, false, noRecovery, () => true);
-
-            Console.WriteLine("PASS simulated shell restart, opt-in retirement, and final recovery checks");
+            // Use our own short-lived test process. Never call Restart against the user's desktop.
+            string exe = Assembly.GetExecutingAssembly().Location;
+            using (var child = Process.Start(new ProcessStartInfo(exe, "--restart-fixture") {
+                UseShellExecute = false, CreateNoWindow = true
+            })) {
+                if (child == null || child.HasExited || child.Handle == IntPtr.Zero) throw new Exception("Child failed to start");
+                ExplorerRestart.StopAndWait(child);
+                if (!child.HasExited || child.ExitCode == 0) throw new Exception("Child exited normally");
+            }
+            Console.WriteLine("PASS test child termination, safety checks, automatic launch, partial desktop, fallback and timeouts");
         }
 
-        static void SimulateRetirement(bool safeBefore, bool approved, bool safeAfter, bool expectedResult, string expectedOrder)
+        static void Simulate(bool first, bool missing, bool second, string expected)
         {
             var events = new List<string>();
-            int safetyChecks = 0;
-            bool result = ExplorerRestart.ConfirmRetirement(
-                delegate { events.Add("safe"); return safetyChecks++ == 0 ? safeBefore : safeAfter; },
-                delegate { events.Add("confirm"); return approved; },
-                delegate { events.Add("end"); });
-
-            if (result != expectedResult || string.Join(",", events) != expectedOrder)
-                throw new Exception("Unexpected retirement decision or call order. Expected " + expectedOrder + ".");
-        }
-
-        static void Simulate(int stop, int restart, bool first, bool missing, bool second, bool fails, string expected,
-            Func<bool> recover = null, bool third = false, int finalWait = 0)
-        {
-            var events = new List<string>();
-            var waits = new List<int>();
-            Func<bool> attemptRecovery = null;
-            if (recover != null)
-                attemptRecovery = delegate { events.Add("recover"); return recover(); };
-
-            Action run = delegate {
-                ExplorerRestart.Run(
-                    delegate { events.Add("stop"); return stop; },
-                    delegate { events.Add("restart"); return restart; },
-                    delegate(int ms) {
-                        events.Add("check");
-                        waits.Add(ms);
-                        if (waits.Count == 1) return first;
-                        if (waits.Count == 2) return second;
-                        return third;
-                    },
-                    delegate { events.Add("missing"); return missing; },
-                    delegate { events.Add("launch"); },
-                    attemptRecovery);
-            };
-            if (fails) MustRefuse(run); else run();
-
-            if (string.Join(",", events) != expected)
-                throw new Exception("Unexpected shell restart sequence. Expected " + expected + ".");
-            int expectedWaits = first ? 1 : finalWait == 0 ? 2 : 3;
-            if (waits.Count != expectedWaits || waits[0] != 5500 || (waits.Count > 1 && waits[1] != 9500) ||
-                (waits.Count == 3 && waits[2] != finalWait))
-                throw new Exception("Unexpected shell restart wait durations: " + string.Join(",", waits) + ".");
+            int checks = 0;
+            Action run = () => ExplorerRestart.Run(
+                () => events.Add("check"), () => events.Add("stop"),
+                ms => { events.Add("wait"); return checks++ == 0 ? first : second; },
+                () => { events.Add("missing"); return missing; }, () => events.Add("launch"));
+            if (first || second) run(); else MustRefuse(run);
+            if (string.Join(",",events) != expected) throw new Exception("Unexpected shell restart sequence");
         }
 
         static void MustRefuse(Action action)

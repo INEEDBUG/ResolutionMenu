@@ -16,8 +16,12 @@ namespace ResolutionMenu
         private static readonly Mode Game = new Mode("test primary", 1920, 1080, 120);
 
         [STAThread]
-        private static int Main()
+        private static int Main(string[] args)
         {
+            if (args.SequenceEqual(new[] { "--restart-fixture" })) {
+                System.Threading.Thread.Sleep(10000);
+                return 0;
+            }
             try { return Run(); }
             catch (Exception ex) { Console.Error.WriteLine(ex.GetType().Name + ": " + ex.Message); return 1; }
         }
@@ -246,7 +250,14 @@ namespace ResolutionMenu
         private static int TestLiveDisplay()
         {
             Mode before = Display.Current();
-            List<Mode> modes = Display.Available();
+            var daily = new List<Mode>();
+            List<Mode> modes = Display.Available(daily);
+            Assert(daily.Any(mode => SameMode(mode, before)), "Daily modes include the active primary mode.");
+            Assert(daily.All(m => m.Device == before.Device) &&
+                daily.Select(m => new { m.Width, m.Height, m.Hz }).Distinct().Count() == daily.Count,
+                "Daily mode device and uniqueness checks.");
+            foreach (var option in daily) Display.Validate(option);
+            Console.WriteLine("PASS {0} distinct daily resolution and refresh rate pairs (validation only)", daily.Count);
             Assert(modes.Any(mode => SameMode(mode, before)), "Available modes include the active primary mode.");
             Assert(modes.All(mode => mode.Device == before.Device), "Available modes belong to the primary display.");
             Assert(modes.Select(Program.Key).Distinct().Count() == modes.Count, "Available resolutions are unique.");

@@ -14,7 +14,7 @@ using System.Windows.Threading;
 
 [assembly: AssemblyTitle("分辨率菜单")]
 [assembly: AssemblyProduct("ResolutionMenu")]
-[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
 namespace ResolutionMenu
 {
     internal static class Program
@@ -33,8 +33,7 @@ namespace ResolutionMenu
                     var store = new MenuStore();
                     var saved = store.Read();
                     var current = Display.Current();
-                    var target = args.SequenceEqual(new[]{"--restore"}) ? store.Original
-                        : Choose(args, saved, Display.Available());
+                    var target = ResolveTarget(args, store, saved);
                     Switch(current, target, Display.Validate, Display.Apply, Confirm);
                 });
                 return 0;
@@ -61,6 +60,10 @@ namespace ResolutionMenu
         }
         internal static string Label(Mode m) { return Key(m).Replace("x", " × "); }
         internal static string Rate(Mode m) { return m.Hz > 1 ? m.Hz.ToString(CultureInfo.InvariantCulture) + " Hz" : "系统默认"; }
+        internal static Mode ResolveTarget(string[] args, MenuStore store, string[] saved)
+        {
+            return args.SequenceEqual(new[]{"--restore"}) ? store.Daily : Choose(args, saved, Display.Available());
+        }
         internal static Mode Choose(string[] args, string[] saved, IEnumerable<Mode> modes)
         {
             if (args.Length != 3 || args[0] != "--switch")
