@@ -21,6 +21,7 @@ namespace ResolutionMenu
             WithRegistry(TestInterruptedApply);
             WithRegistry(TestDrift);
             WithRegistry(TestUpgrade);
+            WithRegistry(TestEnabledUpgrade);
             WithRegistry(TestLifecycle);
             WithRegistry(TestPreservesExistingKeys);
             WithRegistry(TestPreservesLaterKeys);
@@ -89,9 +90,59 @@ namespace ResolutionMenu
             installed.Remove(store);
             AssertAbsent(root, ClassA);
             Assert(!Directory.Exists(folder) && store.Read().Length==0, "Upgrade/reset cleanup");
-            Console.WriteLine("PASS 1.0 to 1.1 upgrade, failed save rollback, and reset in a private fixture");
+            Console.WriteLine("PASS 1.0 to current upgrade, failed save rollback, and reset in a private fixture");
         }
 
+
+        private static void TestEnabledUpgrade(RegistryKey root)
+        {
+            string bin = AppDomain.CurrentDomain.BaseDirectory;
+            string old = Path.Combine(bin, "v1.1.0", "ResolutionMenu.exe");
+            if (!File.Exists(old)) {
+                Console.WriteLine("SKIP optional v1.1.0 upgrade fixture (no archived binary)");
+                return;
+            }
+
+            string folder = Path.Combine(bin, "upgrade-" + Guid.NewGuid().ToString("N"));
+            string source = Path.Combine(bin, "ResolutionMenu.exe");
+            var installed = new InstalledCopy(source, folder);
+            var store = new MenuStore(root);
+            Directory.CreateDirectory(folder);
+            File.Copy(old, installed.Target);
+            store.Save(installed.Target, Sizes, Original, true);
+
+            bool refused = false;
+            try { installed.Save(store, new[] { "invalid" }, Current, true); }
+            catch (ArgumentException error) { refused = error.ParamName == "sizes"; }
+            Assert(refused && File.ReadAllBytes(old).SequenceEqual(File.ReadAllBytes(installed.Target)), "Failed v1.1 upgrade restored the old binary.");
+            Assert(Directory.GetFiles(folder).Length == 1, "Failed v1.1 upgrade removed temporary files.");
+            AssertMenu(new MenuStore(root), true, installed.Target);
+            AssertEnabled(root);
+
+            installed.Save(store, Sizes, Current, true);
+            Assert(File.ReadAllBytes(source).SequenceEqual(File.ReadAllBytes(installed.Target)), "v1.1 upgrade installed current bytes.");
+            Assert(Directory.GetFiles(folder).Length == 1, "v1.1 upgrade removed temporary files.");
+            AssertMenu(new MenuStore(root), true, installed.Target);
+            AssertEnabled(root);
+
+            bool callbackRan = false;
+            var callbackFailure = new InvalidOperationException("Simulated reset callback failure");
+            try {
+                installed.Remove(store, () =>
+                {
+                    Assert(new MenuStore(root).Read().Length == 0, "Reset unregisters the menu before calling back.");
+                    AssertAbsent(root, ClassA);
+                    AssertAbsent(root, ClassB);
+                    Assert(File.Exists(installed.Target), "Reset calls back before removing the local copy.");
+                    callbackRan = true;
+                    throw callbackFailure;
+                });
+            } catch (InvalidOperationException error) {
+                if (!ReferenceEquals(error, callbackFailure)) throw;
+            }
+            Assert(callbackRan && !Directory.Exists(folder), "Reset cleans up even when its callback fails.");
+            Console.WriteLine("PASS v1.1.0 upgrade with classic menu enabled, rollback, and reset in a private fixture");
+        }
 
         private static void TestLifecycle(RegistryKey root)
         {
@@ -219,9 +270,9 @@ namespace ResolutionMenu
             return parent.CreateSubKey(path, RegistryKeyPermissionCheck.ReadWriteSubTree, RegistryOptions.Volatile);
         }
 
-        private static void AssertMenu(MenuStore store, bool enabled)
+        private static void AssertMenu(MenuStore store, bool enabled, string path = Exe)
         {
-            Assert(store.Read().SequenceEqual(Sizes) && store.InstalledPath == Exe && store.ClassicEnabled == enabled,
+            Assert(store.Read().SequenceEqual(Sizes) && store.InstalledPath == path && store.ClassicEnabled == enabled,
                 "Saved menu selection, executable, and classic opt-in persisted.");
             Mode savedOriginal = store.Original;
             Assert(savedOriginal != null && savedOriginal.Device == Original.Device && savedOriginal.Width == Original.Width &&

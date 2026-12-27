@@ -111,7 +111,7 @@
         <TextBlock FontSize="14" FontWeight="SemiBold" Text="右键直接显示经典菜单"/>
        </CheckBox>
        <TextBlock x:Name="ClassicNote" Foreground="#52657D" FontSize="12" TextWrapping="Wrap" LineHeight="18" Margin="13,2,11,10"
-        Text="桌面与文件右键跳过「显示更多选项」。&#x0a;更改后请重启资源管理器或重新登录。"/>
+        Text="桌面与文件右键跳过「显示更多选项」。&#x0a;保存后可选择重启资源管理器或稍后登录。"/>
       </StackPanel>
      </Border>
      <DockPanel>
@@ -125,6 +125,13 @@
   <Border Grid.Row="2" Background="White" BorderThickness="0,1,0,0" BorderBrush="#DDE4EF" Padding="24,14">
    <DockPanel>
     <Button x:Name="Reset" DockPanel.Dock="Left" Padding="12,9" Content="恢复 Windows 原状" FontSize="13"/>
+    <Button x:Name="Restart" DockPanel.Dock="Left" Margin="9,0,0,0" Padding="12,9" FontSize="13"
+      ToolTip="仅重启当前桌面的资源管理器，执行前会再次确认。" AutomationProperties.Name="重启资源管理器">
+     <StackPanel Orientation="Horizontal">
+      <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE72C;" VerticalAlignment="Center" Margin="0,0,7,0"/>
+      <TextBlock Text="重启资源管理器…"/>
+     </StackPanel>
+    </Button>
     <Button x:Name="Save" DockPanel.Dock="Right" FontWeight="SemiBold" Padding="20,10" Background="#2559D9" Foreground="White" BorderBrush="#2559D9" Content="保存到右键菜单"/>
     <TextBlock x:Name="Status" Margin="14,0" Foreground="#5C6D85" TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center"/>
    </DockPanel>

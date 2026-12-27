@@ -42,9 +42,13 @@ After switching modes, confirm within **15 seconds**. If you close the prompt, c
 
 - **Primary display and refresh rate.** The app enumerates and validates modes through Windows. It prefers your current refresh rate, then the closest available one. A switch is temporary, so it leaves your Windows startup resolution alone. The menu and the recorded everyday mode persist.
 - **Missing a resolution?** Check that Windows offers it for the primary display, then click **重新检测** (Rescan). ResolutionMenu leaves custom timings, GPU scaling and game files alone.
-- **Optional classic menu.** Off by default. It affects the current account’s desktop, file and folder context menus. Finish any file transfers, then restart Windows Explorer or sign out and back in for the change to take effect. The app never forces Explorer to restart. A future Windows update may change this behavior.
+- **Optional classic menu.** Off by default. It affects the current account’s desktop, file and folder context menus. A Windows update may change how this option works.
+- **Restart Explorer.** After a change to the context menu style, including during reset, you can restart Explorer when prompted. You can also click **重启资源管理器…** at the bottom of settings later or sign out and back in. No PC reboot is required.
+- **Finish file operations first.** Wait for copies, moves, deletions and extractions to finish. The desktop and taskbar will briefly disappear, and folder windows may close. The app stops if it detects an Explorer file operation or confirmation dialog.
 - **Existing settings.** The app records the prior state of two per-user registry entries. It preserves existing classic menu overrides and refuses to overwrite conflicting values from another program. Reset removes only changes made by ResolutionMenu.
 - **One executable.** On first save, the app copies itself to <code>%LOCALAPPDATA%\ResolutionMenu</code> and registers the menu for your account. You can move the downloaded file elsewhere. There is no startup task, resident service or online updater. When uninstalling from the installed copy, Windows PowerShell runs briefly to verify and remove that copy after it exits. Your download stays untouched.
+
+> If the new desktop starts but the taskbar hangs, the app may offer to end the old Explorer process. The default is **No**. Choose **Yes** only after all file operations have finished. The app rechecks the processes and windows before ending the old process.
 
 ## Build and verify
 
@@ -54,7 +58,7 @@ Designed for Windows 11. Uses the .NET Framework 4.8 family, WPF and Win32. The 
 .\Build.ps1 -Test
 ```
 
-Run from an interactive 64-bit Windows desktop. The build produces `bin\ResolutionMenu.exe`. Tests use isolated registry keys, ask the Windows Shell to parse the menu and simulate mode changes and rollback. Live display tests only enumerate and validate modes. The optional upgrade test requires an archived copy of the 1.0 binary.
+Run from an interactive 64-bit Windows desktop. The build produces `bin\ResolutionMenu.exe`. Tests use isolated registry keys, ask the Windows Shell to parse the menu and simulate mode changes and rollback. Live display tests only enumerate and validate modes. The restart and recovery tests use simulations and leave Explorer running. Optional upgrade tests use locally archived 1.0 and 1.1.0 executables.
 
 ## License and references
 

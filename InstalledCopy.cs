@@ -10,6 +10,7 @@ namespace ResolutionMenu
     internal sealed class InstalledCopy
     {
         internal const string VersionOne = "F11E6824379CA334B189AE255C23127A94F23EBFB5E996B0DD01EEEB030BA539";
+        internal const string VersionOneOne = "2820AE448E50720672F3D1B9D53720ABB9F8B2F493588C8AE76D4941692B76AE";
         private readonly string source, folder;
         internal readonly string Target;
         internal string CleanupWarning { get; private set; }
@@ -29,6 +30,11 @@ namespace ResolutionMenu
                 return BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "");
         }
 
+        static bool IsReleasedVersion(string hash)
+        {
+            return hash == VersionOne || hash == VersionOneOne;
+        }
+
         private void CheckPath()
         {
             if ((Directory.Exists(folder) && (File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0)
@@ -46,8 +52,8 @@ namespace ResolutionMenu
             if (File.Exists(Target)) {
                 bool registered = existing.Length != 0 && Target.Equals(store.InstalledPath, StringComparison.OrdinalIgnoreCase);
                 string installed = Hash(Target);
-                if (registered && installed == VersionOne && installed != hash) {
-                    Upgrade(store, sizes, current, classic, hash);
+                if (registered && IsReleasedVersion(installed) && installed != hash) {
+                    Upgrade(store, sizes, current, classic, installed, hash);
                     return;
                 }
                 if (!registered || installed != hash)
@@ -69,31 +75,31 @@ namespace ResolutionMenu
             }
         }
 
-        void Upgrade(MenuStore store, string[] sizes, Mode current, bool classic, string hash)
+        void Upgrade(MenuStore store, string[] sizes, Mode current, bool classic, string previousHash, string hash)
         {
-            // Only upgrade the exact previously released 1.0 binary at our own registered location.
+            // Only upgrade an exact previously released binary at our own registered location.
             string stage = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".new");
             string backup = stage + ".bak";
             File.Copy(source, stage, false);
             try {
-                if (Hash(stage) != hash || Hash(Target) != VersionOne)
+                if (Hash(stage) != hash || Hash(Target) != previousHash)
                     throw new IOException("程序副本已变化，无法更新。");
                 try {
                     File.Replace(stage, Target, backup);
-                    if (Hash(backup) != VersionOne || Hash(Target) != hash)
+                    if (Hash(backup) != previousHash || Hash(Target) != hash)
                         throw new IOException("升级校验失败。");
                     store.Save(Target, sizes, current, classic);
                 } catch {
-                    if (File.Exists(backup) && Hash(backup) == VersionOne) {
+                    if (File.Exists(backup) && Hash(backup) == previousHash) {
                         if (!File.Exists(Target)) File.Move(backup, Target);
                         else if (Hash(Target) == hash) File.Replace(backup, Target, null);
-                        if (!File.Exists(Target) || Hash(Target) != VersionOne)
+                        if (!File.Exists(Target) || Hash(Target) != previousHash)
                             throw new IOException("无法恢复旧版，请保留升级备份。\n" + backup);
                     }
                     throw;
                 }
                 try {
-                    if (Hash(backup) == VersionOne) File.Delete(backup);
+                    if (Hash(backup) == previousHash) File.Delete(backup);
                 } catch (IOException) { CleanupWarning = backup; }
                 catch (UnauthorizedAccessException) { CleanupWarning = backup; }
             } finally {
@@ -103,13 +109,28 @@ namespace ResolutionMenu
 
         internal void Remove(MenuStore store)
         {
+            Remove(store, null);
+        }
+
+        internal void Remove(MenuStore store, Action afterUnregistered)
+        {
             if (store.Read().Length == 0) return;
             var registered = store.InstalledPath;
             store.Remove();
+            try {
+                if (afterUnregistered != null) afterUnregistered();
+            } finally {
+                Cleanup(registered);
+            }
+        }
+
+        private void Cleanup(string registered)
+        {
             if (!Target.Equals(registered, StringComparison.OrdinalIgnoreCase) || !File.Exists(Target)) return;
             CheckPath();
             string hash = Hash(source);
-            if (Hash(Target) != hash && Hash(Target) != VersionOne) throw new IOException("菜单已移除，应用文件与当前版本不同，已保留。\n" + Target);
+            string installed = Hash(Target);
+            if (installed != hash && !IsReleasedVersion(installed)) throw new IOException("菜单已移除，应用文件与当前版本不同，已保留。\n" + Target);
             if (!source.Equals(Target, StringComparison.OrdinalIgnoreCase)) {
                 File.Delete(Target);
                 if (Directory.Exists(folder) && Directory.GetFileSystemEntries(folder).Length == 0)

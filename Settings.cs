@@ -41,7 +41,7 @@ namespace ResolutionMenu
                     var text = new TextBox { Text = input.ReadToEnd(), IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
                         VerticalScrollBarVisibility = ScrollBarVisibility.Auto, BorderThickness = new Thickness(0),
                         Padding = new Thickness(18), FontFamily = new FontFamily("Consolas"), FontSize = 14 };
-                    new Window { Title = "ResolutionMenu 1.1  ·  MITNC-1.0", Owner = Window, Content = text,
+                    new Window { Title = "ResolutionMenu 1.2  ·  MITNC-1.0", Owner = Window, Content = text,
                         WindowStartupLocation = WindowStartupLocation.CenterOwner, Width = Window.ActualWidth * .92,
                         Height = Window.ActualHeight * .95, Icon = Window.Icon }.ShowDialog();
                 }
@@ -49,6 +49,7 @@ namespace ResolutionMenu
             save = Get<Button>("Save");
             reset = Get<Button>("Reset");
             Get<Button>("Refresh").Click += delegate { Execute(delegate { Refresh(Selected()); }); };
+            Get<Button>("Restart").Click += delegate { Execute(delegate { OfferRestart(""); }); };
             save.Click += delegate { Execute(Save); };
             reset.Click += delegate { Execute(Reset); };
         }
@@ -144,6 +145,52 @@ namespace ResolutionMenu
             if (!store.Read().SequenceEqual(saved) || savedClassic != store.ClassicEnabled)
                 throw new InvalidOperationException("菜单已在其他窗口修改，请重新检测后再操作。");
         }
+        internal const string RestartNotice =
+            "现在重启 Windows 资源管理器吗？\n\n桌面和任务栏会短暂消失，文件夹窗口可能关闭。" +
+            "请先完成复制、移动、删除或解压等文件操作。\n\n不会重启电脑。选择“否”可稍后再操作。";
+
+        void OfferRestart(string message)
+        {
+            string prefix = message.Length == 0 ? "" : message + "\n\n";
+            if (MessageBox.Show(Window, prefix + RestartNotice, "重启资源管理器",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+
+            var panel = new StackPanel { Margin = new Thickness(24,20,24,22) };
+            panel.Children.Add(new TextBlock { Text = "正在重启并检查任务栏，可能需要约一分钟…", FontSize = 14 });
+            panel.Children.Add(new ProgressBar { IsIndeterminate = true, Height = 5, Margin = new Thickness(0,18,0,0) });
+            var progress = new Window {
+                Owner = Window, Icon = Window.Icon, Title = Program.Title,
+                ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                SizeToContent = SizeToContent.WidthAndHeight, Content = panel, FontFamily = Window.FontFamily
+            };
+            Exception failure = null;
+            bool started = false, finished = false;
+            progress.Closing += delegate(object sender, System.ComponentModel.CancelEventArgs e) { e.Cancel = !finished; };
+            progress.ContentRendered += async delegate {
+                if (started) return;
+                started = true;
+                Func<int,bool> confirmCleanup = delegate(int pid) {
+                    return progress.Dispatcher.Invoke(new Func<bool>(delegate {
+                        return MessageBox.Show(progress,
+                            "新桌面已启动，但任务栏无响应。旧资源管理器（PID " + pid + "）未能退出。\n\n" +
+                            "是否仅强制结束这个旧进程？这可能丢失旧窗口状态或中断未完成的文件操作。" +
+                            "请确认没有正在进行的文件操作。选择“否”会保留旧进程。",
+                            "旧资源管理器未退出", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                            MessageBoxResult.No) == MessageBoxResult.Yes;
+                    }));
+                };
+                try { await System.Threading.Tasks.Task.Run(() => ExplorerRestart.Restart(confirmCleanup)); }
+                catch (Exception e) { failure = e; }
+                finally { finished = true; progress.Close(); }
+            };
+            progress.ShowDialog();
+            if (failure != null) {
+                MessageBox.Show(Window, failure.Message, "未完成重启", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            Get<TextBlock>("Status").Text = "重启完成，桌面和任务栏已响应。";
+        }
+
         void Save()
         {
             CheckFresh();
@@ -158,13 +205,16 @@ namespace ResolutionMenu
             saved = choices;
             reset.IsEnabled = true;
             UpdatePreview();
-            MessageBox.Show(Window, "已保存 " + choices.Length + " 档分辨率。右键点击桌面空白处，选择“切换分辨率”。\n\n" +
-                (store.ClassicChanged ? "右键样式已更改，请重启 Windows 资源管理器或重新登录后查看。"
-                   : savedClassic ? "已保留经典菜单设置。" : "Windows 11 若未直接显示，请点“显示更多选项”或按住 Shift 右键。") +
-                (store.ClassicExternal ? "\n检测到其他程序修改的设置，已保留。" : "") +
-                (copy.CleanupWarning == null ? "" : "\n已保留旧版备份 " + copy.CleanupWarning) +
-                "\n下次开机无需重新运行，原始下载文件可以移走。",
-                "菜单已保存", MessageBoxButton.OK, MessageBoxImage.Information);
+            string summary = "已保存 " + choices.Length + " 档分辨率。桌面空白处右键 → 切换分辨率。" +
+                (store.ClassicExternal ? "\n已保留其他程序修改的设置。" : "") +
+                (copy.CleanupWarning == null ? "" : "\n已保留旧版备份 " + copy.CleanupWarning);
+            if (store.ClassicChanged)
+                OfferRestart(summary + "\n重启资源管理器或重新登录后可查看新的右键样式。");
+            else
+                MessageBox.Show(Window, summary + (savedClassic ? "\n已保留经典菜单设置。" :
+                    "\nWindows 11 若未直接显示，请点“显示更多选项”或按住 Shift 右键。") +
+                    "\n下次开机无需重新运行，原始下载文件可以移走。",
+                    "菜单已保存", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         void Reset()
         {
@@ -189,7 +239,10 @@ namespace ResolutionMenu
                 now = null;
             }
             if (now != null && !Program.Switch(now, original, Display.Validate, Display.Apply, Program.Confirm)) return;
-            copy.Remove(store);
+            copy.Remove(store, delegate {
+                if (store.ClassicChanged)
+                    OfferRestart("已撤销本工具的经典菜单设置。重启资源管理器或重新登录后可查看原来的右键样式。");
+            });
             Window.Close();
         }
     }

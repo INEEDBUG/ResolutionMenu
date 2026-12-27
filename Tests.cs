@@ -23,6 +23,7 @@ namespace ResolutionMenu
         }
         static int Run()
         {
+            RestartTests.Run();
             ClassicTests.Run();
             TestMenuStore();
             Console.WriteLine("PASS isolated menu creation, update, removal, and ownership checks");

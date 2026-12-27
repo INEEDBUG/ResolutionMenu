@@ -29,6 +29,7 @@ namespace ResolutionMenu
                     var page = new Settings(store, copy);
                     page.Load();
                     Assert(!File.Exists(copy.Target) && !((Button)page.Window.FindName("Reset")).IsEnabled,"Startup must not install or reset anything");
+                    Assert(((Button)page.Window.FindName("Restart")).IsEnabled, "Manual restart must be available without menu installation");
                     var classic = (CheckBox)page.Window.FindName("Classic");
                     Assert(classic.IsChecked == false, "No automatic opt-in");
                     Render(page, 794, 571, "live");

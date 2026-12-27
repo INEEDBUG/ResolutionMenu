@@ -14,7 +14,7 @@ using System.Windows.Threading;
 
 [assembly: AssemblyTitle("分辨率菜单")]
 [assembly: AssemblyProduct("ResolutionMenu")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 namespace ResolutionMenu
 {
     internal static class Program
