@@ -5,7 +5,7 @@
 <h1 align="center">ResolutionMenu</h1>
 
 <p align="center">Put your favorite display modes on the Windows desktop context menu. Set them up once and they survive a restart.</p>
-<p align="center"><a href="https://github.com/INEEDBUG/ResolutionMenu/releases/latest/download/ResolutionMenu.exe"><b>Download the single EXE</b></a>　·　<a href="https://github.com/INEEDBUG/ResolutionMenu/releases">Releases</a>　·　<a href="LICENSE">MITNC-1.0</a></p>
+<p align="center"><a href="https://github.com/INEEDBUG/ResolutionMenu/releases/latest/download/ResolutionMenu.exe"><b>Download the single EXE</b></a>　·　<a href="#background-activity-and-memory-usage">Memory usage</a>　·　<a href="https://github.com/INEEDBUG/ResolutionMenu/releases">Releases</a>　·　<a href="LICENSE">MITNC-1.0</a></p>
 
 ## Why I made this
 
@@ -41,12 +41,25 @@ Suppose you work at **1920 × 1080 at 144 Hz** and play at **1568 × 1080**. You
 | Undo the classic menu setting | Uncheck **右键直接显示经典菜单** and save. |
 | Uninstall and reset | Click **恢复 Windows 原状**. The app attempts to restore the mode recorded on first save, undoes its menu changes and removes the installed copy. If that mode is unavailable, you can keep the current display mode and remove just the tool. |
 
+## Background activity and memory usage
+
+**The menu works without a background process.** On first save, the app copies itself to `%LOCALAPPDATA%\ResolutionMenu` and registers the menu and its commands in your account’s registry. Windows Explorer displays the menu. When you choose a command, Windows launches the installed copy. That process exits when the switch finishes or you close settings. The menu survives a reboot without a startup task.
+
+We tested **v1.3.0** in three separate runs using an isolated desktop on a single 64-bit Windows 11 PC. Once the settings window settled, its private working set was about **27 MiB** of RAM. Each row shows the last sample before we closed the window.
+
+| Time with settings open | Private working set | Total working set (includes shared pages) | App processes after closing |
+| --- | ---: | ---: | ---: |
+| 5 seconds | 27.20 MiB | 87.61 MiB | 0 |
+| 6 seconds | 27.03 MiB | 87.41 MiB | 0 |
+| 12 seconds | 26.97 MiB | 87.35 MiB | 0 |
+
+The total already includes the private working set, so the two columns should not be added together. These figures cover the settings window only. The confirmation dialog and Explorer’s own menu overhead were not measured separately. Results may vary by PC.
+
 ## How it works
 
 | Feature | What happens behind the scenes |
 | --- | --- |
 | Display detection | Windows lists the modes your graphics driver offers for the primary display. Shortcuts group modes by resolution and prefer the current refresh rate, then the closest available rate. You can specify a rate for the everyday mode. Click **重新检测** to rescan after changing displays. |
-| Desktop shortcuts | On first save, the app copies itself to `%LOCALAPPDATA%\ResolutionMenu` and registers menu commands in your account’s registry. Windows launches that copy when you pick an item. The menu survives a reboot without a startup task or background service. |
 | Switching and rollback | Windows tests the requested mode before applying it temporarily. If you close the prompt, choose to revert or let **15 seconds** pass without confirmation, the app tries to restore the mode you were just using. Your Windows startup resolution stays unchanged. |
 | Two restore options | **恢复日常分辨率** uses your most recently saved everyday mode. **恢复 Windows 原状** uses the original mode captured on first save. Switching to a game resolution leaves both records intact. |
 | Classic context menu | When enabled, the app records the previous state of two per-user registry entries before changing them. This affects the desktop, files and folders. Disabling the option or uninstalling reverses only the app’s own changes. Windows updates may affect the result. |

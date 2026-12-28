@@ -5,7 +5,7 @@
 <h1 align="center">分辨率菜单</h1>
 
 <p align="center">把常用分辨率放进 Windows 桌面右键菜单。配置一次，重启后照常使用。</p>
-<p align="center"><a href="https://github.com/INEEDBUG/ResolutionMenu/releases/latest/download/ResolutionMenu.exe"><b>下载单文件 EXE</b></a>　·　<a href="https://github.com/INEEDBUG/ResolutionMenu/releases">版本记录</a>　·　<a href="LICENSE">MITNC-1.0</a></p>
+<p align="center"><a href="https://github.com/INEEDBUG/ResolutionMenu/releases/latest/download/ResolutionMenu.exe"><b>下载单文件 EXE</b></a>　·　<a href="#后台运行与内存占用">内存实测</a>　·　<a href="https://github.com/INEEDBUG/ResolutionMenu/releases">版本记录</a>　·　<a href="LICENSE">MITNC-1.0</a></p>
 
 ## 我为什么做它
 
@@ -41,12 +41,25 @@
 | 只还原右键样式 | 取消勾选 **右键直接显示经典菜单** 并保存。 |
 | 卸载并还原 | 点 **恢复 Windows 原状**。程序会尝试恢复首次保存的主屏模式，撤销自己添加的右键设置并移除本地副本。如果原模式不可用，可选择保留当前画面并只移除工具。 |
 
+## 后台运行与内存占用
+
+**只保留右键菜单时，ResolutionMenu 没有常驻进程。** 首次保存时，程序会把 EXE 复制到 `%LOCALAPPDATA%\ResolutionMenu`，再把菜单和对应命令写入当前用户的注册表。资源管理器负责显示菜单，只有选中命令时 Windows 才会启动这份副本。切换结束或关闭设置窗口后，对应的进程就会退出。重启电脑后菜单依然可用，无需开机自启。
+
+本次在同一台 64 位 Windows 11 电脑的独立桌面上启动了三次 **v1.3.0**。设置窗口稳定后，程序独占的物理内存约为 **27 MiB**。下表取每次关闭窗口前的最后一次采样。
+
+| 设置窗口打开时长 | 专用工作集（独占） | 总工作集（含共享页面） | 关闭后剩余的应用进程数 |
+| --- | ---: | ---: | ---: |
+| 5 秒 | 27.20 MiB | 87.61 MiB | 0 |
+| 6 秒 | 27.03 MiB | 87.41 MiB | 0 |
+| 12 秒 | 26.97 MiB | 87.35 MiB | 0 |
+
+总工作集已包含专用工作集，两列无需相加。以上数据只测了设置窗口，未单独测量切换时的确认框或资源管理器显示菜单的开销。不同电脑上的数值可能不同。
+
 ## 这些功能是怎么工作的？
 
 | 功能 | 原理 |
 | --- | --- |
 | 自动检测 | 向 Windows 查询主屏和显卡驱动提供的显示模式。快捷项按分辨率合并，优先沿用当前刷新率，其次选最接近的可用值。日常模式可以指定刷新率。接入新屏幕后，可点 **重新检测**。 |
-| 桌面右键菜单 | 首次保存会把 EXE 复制到 `%LOCALAPPDATA%\ResolutionMenu`，在当前用户的注册表中登记菜单和每个选项对应的命令。右键选中时 Windows 才启动这份副本，所以重启后菜单还在，无需开机自启或后台常驻。 |
 | 切换与回退 | 程序先让 Windows 测试目标模式，再临时切换主屏。**15 秒内没有确认**、关闭提示框或点「立即还原」，都会尝试回到这次切换前的画面。切换不会改写 Windows 的开机显示模式。 |
 | 两种恢复 | 「恢复日常分辨率」读取你最后保存的日常模式。「恢复 Windows 原状」读取首次保存的初始模式。两份记录分开保存，切换游戏分辨率不会改写它们。 |
 | 经典右键菜单 | 勾选后先记录两项用户级注册表设置的原值，再应用经典菜单设置，影响桌面、文件和文件夹。取消或卸载时只撤销本工具的改动，保留原有设置。Windows 更新可能影响效果。 |
